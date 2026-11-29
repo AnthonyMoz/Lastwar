@@ -178,8 +178,11 @@ def main() -> int:
     args = ap.parse_args()
 
     today = (dt.datetime.now(dt.timezone.utc) - SERVER_OFFSET).date()
-    monday = args.week_start or today - dt.timedelta(days=today.weekday() + 7)
     days = args.days or (6 if args.type == "push" else 5)
+    monday = today - dt.timedelta(days=today.weekday())
+    if monday + dt.timedelta(days=days) > today:   # this week's counted days are not all closed yet
+        monday -= dt.timedelta(days=7)
+    monday = args.week_start or monday
     rows, left, synced = rank(LastWarFarmClient(), monday, args.type, days)
     rows = [r for r in rows if r["name"] not in args.exclude]
     if len(rows) < 14:
