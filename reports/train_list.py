@@ -6,7 +6,10 @@ Usage:
   python reports/train_list.py --week-start 2026-11-16 --swap "Name A" "Name B"
 
 Ranks active members by VS points for the week (default: the last full week).
-Ranks 1-7 conduct Mon-Sun and ranks 8-14 ride VIP Mon-Sun. Writes
+With two trains a day (the default) the top 28 make the list: ranks 1-14 conduct
+in order (#1 Monday's first train, #2 Monday's second, #3 Tuesday's first...) and
+ranks 15-28 ride VIP in the same order (#15 with #1, #16 with #2...). With
+--trains 1 it is ranks 1-7 conducting and 8-14 riding VIP. Writes
 train_<week>.html (render with reports/render.js) and train_<week>.txt to
 reports/out, and records the week's Merv word in reports/merv_words.txt so a
 word is never reused.
@@ -28,6 +31,7 @@ SERVER_OFFSET = dt.timedelta(hours=2)  # server time is UTC-2; reset is 00:00 se
 SAVE_CAP = 10_000_000                  # save week: a day over this counts as zero
 DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 CHAR_LIMIT = 490
+TRAIN_TIMES = ["+0", "+8"]             # server time of each day's first and second train
 WORDS_FILE = Path(__file__).resolve().parent / "merv_words.txt"
 WORD_IDEAS = ["THONGS", "BROLLY", "ARVO", "BOGAN", "TINNIE", "BARBIE", "SNAG", "DROPBEAR",
               "LAMINGTON", "STUBBY", "CHOOK", "DAGGY", "WOOP WOOP", "TRACKIES", "UTE"]
@@ -79,15 +83,23 @@ def merv_word(week: str, word: str | None) -> str:
     return word
 
 
-def announcement(top: list[dict], gag: str, word: str, example: str | None) -> str:
-    lines = ["RI5E TRAIN TIME", f"Merv here. {gag}", "", "Conductor / VIP"]
-    lines += [f"{DAYS[i]}: {top[i]['name']} / {top[i + 7]['name']}" for i in range(7)]
-    lines += ["", f"Merv's word: {word}", "",
-              f"Post {word} in the alliance chat." + (f' "{example}"' if example else "")]
-    return "\n".join(lines)
+def announcement(top: list[dict], trains: int, gag: str, word: str, example: str | None) -> list[str]:
+    """The in-game message, split into two posts when it would not fit in one."""
+    n = 7 * trains
+    pair = lambda k: f"{top[k]['name']} / {top[n + k]['name']}"
+    head = ["RI5E TRAIN TIME", f"Merv here. {gag}", ""]
+    if trains == 1:
+        head.append("Conductor / VIP")
+    else:
+        head.append(f"Conductor / VIP. 1st train {TRAIN_TIMES[0]}, 2nd {TRAIN_TIMES[1]} server time")
+    head += [f"{DAYS[d]}: " + ", ".join(pair(d * trains + t) for t in range(trains)) for d in range(7)]
+    tail = [f"Merv's word: {word}", "",
+            f"Post {word} in the alliance chat." + (f' "{example}"' if example else "")]
+    one = "\n".join(head + [""] + tail)
+    return [one] if len(one) <= CHAR_LIMIT else ["\n".join(head), "\n".join(tail)]
 
 
-def render(top: list[dict], subtitle: str, banner: str | None) -> str:
+def render(top: list[dict], trains: int, subtitle: str, banner: str | None) -> str:
     e = html.escape
     rnd = random.Random(5)
     embers = "".join(
@@ -96,11 +108,22 @@ def render(top: list[dict], subtitle: str, banner: str | None) -> str:
         for s in (rnd.choice([3, 4, 5, 6, 8]) for _ in range(90)))
     chevrons = "".join(
         f'<polyline points="-20,{y + 60} 540,{y} 1100,{y + 60}"/>' for y in range(60, 1900, 150))
+    n = 7 * trains
+
+    def train(k: int) -> str:
+        time = f'<span class="tm">{TRAIN_TIMES[k % trains]}</span>' if trains > 1 else ""
+        return (f'<div class="train">{time}'
+                f'<div class="seat c"><span class="n">#{k + 1} ★</span><span class="nm">{e(top[k]["name"])}</span></div>'
+                f'<div class="seat v"><span class="n">#{n + k + 1}</span><span class="nm">{e(top[n + k]["name"])}</span></div></div>')
+
     cards = "".join(
-        f'<div class="card"><div class="day">{DAYS[i].upper()}</div>'
-        f'<div class="seat c"><span class="n">#{i + 1} ★</span><span class="nm">{e(top[i]["name"])}</span></div>'
-        f'<div class="seat v"><span class="n">#{i + 8}</span><span class="nm">{e(top[i + 7]["name"])}</span></div></div>'
-        for i in range(7))
+        f'<div class="card"><div class="day">{DAYS[d].upper()}</div><div class="trains">'
+        + "".join(train(d * trains + t) for t in range(trains)) + "</div></div>"
+        for d in range(7))
+    times = (f'<div class="times">1st train <b>{TRAIN_TIMES[0]}</b> server time  •  '
+             f'2nd train <b>{TRAIN_TIMES[1]}</b> server time</div>') if trains > 1 else ""
+    # column widths: day badge, train time, conductor (the VIP takes the rest)
+    dw, tw, cw = (240, 0, 414) if trains == 1 else (204, 84, 350)
     banner_html = f'<div class="banner">{e(banner)}</div>' if banner else ""
     return f"""<!doctype html><html lang="en"><head><meta charset="utf-8"><title>RI5E Train Schedule</title>
 <style>
@@ -127,13 +150,18 @@ h1 {{ font-size:62px; margin:0; letter-spacing:.02em; line-height:1.1; }}
   white-space:nowrap; box-shadow:0 0 22px rgba(255,160,40,.5); }}
 .banner {{ margin-top:22px; width:100%; text-align:center; background:linear-gradient(90deg,#ffcf6b,#ffa62b); color:var(--ink);
   border-radius:14px; padding:14px 20px; font-size:28px; }}
-.cols {{ width:100%; display:grid; grid-template-columns:264px 414px 1fr; margin:24px 0 10px; font-size:26px; }}
+.times {{ margin-top:16px; font-size:25px; color:var(--gold2); font-weight:400; white-space:pre; }} .times b {{ color:#fff; }}
+.cols {{ width:100%; display:grid; grid-template-columns:{24 + dw + tw}px {cw}px 1fr; margin:24px 0 10px; font-size:26px; }}
 .cols .c {{ grid-column:2; color:var(--gold); }} .cols .v {{ color:var(--blue); padding-left:22px; }}
 .cards {{ width:100%; display:flex; flex-direction:column; gap:16px; }}
-.card {{ height:124px; display:grid; grid-template-columns:240px 414px 1fr; align-items:center;
+.card {{ min-height:124px; display:grid; grid-template-columns:{dw}px 1fr; align-items:center;
   background:rgba(12,12,34,.82); border:2px solid rgba(255,180,60,.45); border-left:12px solid var(--gold);
-  border-radius:8px 26px 26px 8px; padding-right:24px; }}
-.day {{ margin-left:18px; width:180px; height:86px; background:var(--gold); color:var(--ink); font-size:50px;
+  border-radius:8px 26px 26px 8px; padding:{14 if trains > 1 else 0}px 24px {14 if trains > 1 else 0}px 0; }}
+.trains {{ display:flex; flex-direction:column; gap:10px; min-width:0; }}
+.train {{ display:grid; grid-template-columns:{f"{tw}px " if tw else ""}{cw}px 1fr; align-items:center; }}
+.train + .train {{ border-top:1px solid rgba(255,180,60,.28); padding-top:10px; }}
+.tm {{ font-size:30px; color:var(--gold2); }}
+.day {{ margin-left:18px; width:{dw - 60}px; height:86px; background:var(--gold); color:var(--ink); font-size:{50 if trains == 1 else 40}px;
   display:flex; align-items:center; justify-content:center; padding-right:14px;
   clip-path:polygon(0 0,88% 0,100% 100%,0 100%); }}
 .seat {{ display:flex; flex-direction:column; gap:4px; min-width:0; height:84px; justify-content:center; }}
@@ -150,6 +178,7 @@ footer span {{ display:block; font-weight:400; font-size:22px; margin-top:4px; }
   <div class="rule"><b></b></div>
   <h1>TRAIN SCHEDULE</h1>
   <div class="pill">{e(subtitle)}</div>
+  {times}
   {banner_html}
   <div class="cols"><span class="c">CONDUCTOR</span><span class="v">VIP</span></div>
   <div class="cards">{cards}</div>
@@ -168,6 +197,7 @@ def main() -> int:
     ap.add_argument("--week-start", type=dt.date.fromisoformat, help="Monday of the scored week (default: last full week)")
     ap.add_argument("--type", choices=["push", "save"], required=True)
     ap.add_argument("--days", type=int, choices=[5, 6], help="Days counted from Monday (default: push 6, save 5)")
+    ap.add_argument("--trains", type=int, choices=[1, 2], default=2, help="Trains a day (default 2)")
     ap.add_argument("--exclude", action="append", default=[], help="Leave this name off the list (repeatable)")
     ap.add_argument("--swap", nargs=2, action="append", default=[], metavar=("A", "B"), help="Swap two names' slots")
     ap.add_argument("--gag", default="Never on the list, always at the servo.", help="Merv's one-liner")
@@ -185,7 +215,8 @@ def main() -> int:
     monday = args.week_start or monday
     rows, left, synced = rank(LastWarFarmClient(), monday, args.type, days)
     rows = [r for r in rows if r["name"] not in args.exclude]
-    if len(rows) < 14:
+    n = 7 * args.trains          # conductors; the list is the top 2n
+    if len(rows) <= 2 * n:
         raise SystemExit(f"Only {len(rows)} members have scores for the week of {monday}.")
 
     week_end = dt.datetime.combine(monday + dt.timedelta(days=days), dt.time(), dt.timezone.utc) + SERVER_OFFSET
@@ -193,35 +224,37 @@ def main() -> int:
           f"Last game sync {(synced - SERVER_OFFSET):%a %d %b %H:%M} server time.")
     if synced < week_end:
         print("WARNING: the last sync is before the final counted day closed, so totals may still change.")
-    for i, r in enumerate(rows[:18], 1):
+    for i, r in enumerate(rows[:2 * n + 4], 1):
         flags = [f for f, on in (("EXCUSED", r["status"] == "EXCUSED"), ("PARTIAL WEEK", r["partial"])) if on]
-        print(f"{'--- cut ---' + chr(10) if i == 15 else ''}{i:>2} {r['name']:<20} {r['role']} {r['total']:>13,}"
+        print(f"{'--- cut ---' + chr(10) if i == 2 * n + 1 else ''}{i:>2} {r['name']:<20} {r['role']} {r['total']:>13,}"
               f"  {' '.join(flags)}")
-    print(f"Cut: #14 beats #15 by {rows[13]['total'] - rows[14]['total']:,}.")
-    for i in range(14):
+    print(f"Cut: #{2 * n} beats #{2 * n + 1} by {rows[2 * n - 1]['total'] - rows[2 * n]['total']:,}.")
+    for i in range(2 * n):
         gap = rows[i]["total"] - rows[i + 1]["total"]
         if gap < 500_000:
             print(f"Near-tie: #{i + 1} {rows[i]['name']} over #{i + 2} {rows[i + 1]['name']} by {gap:,}"
                   + (" (tie, order is arbitrary)" if gap == 0 else ""))
     for r in left:
-        if r["total"] >= rows[13]["total"]:
+        if r["total"] >= rows[2 * n - 1]["total"]:
             print(f"Left the alliance, skipped: {r['name']} ({r['total']:,})")
 
-    top = rows[:14]
+    top = rows[:2 * n]
     names = [r["name"] for r in top]
     for a, b in args.swap:
         i, j = names.index(a), names.index(b)
         top[i], top[j], names[i], names[j] = top[j], top[i], names[j], names[i]
 
     span = "MON-SAT" if days == 6 else "MON-FRI"
-    subtitle = f"{args.type.upper()} WEEK  •  TOP 14  •  {span} {'TOTALS' if args.type == 'push' else 'CAPPED'}"
-    text = announcement(top, args.gag, merv_word(monday.isoformat(), args.word), args.example)
+    subtitle = f"{args.type.upper()} WEEK  •  TOP {2 * n}  •  {span} {'TOTALS' if args.type == 'push' else 'CAPPED'}"
+    posts = announcement(top, args.trains, args.gag, merv_word(monday.isoformat(), args.word), args.example)
     args.out.mkdir(parents=True, exist_ok=True)
     html_path = args.out / f"train_{monday}.html"
-    html_path.write_text(render(top, subtitle, args.banner), encoding="utf-8")
-    (args.out / f"train_{monday}.txt").write_text(text + "\n", encoding="utf-8")
-    print(f"\n{text}\n\n{len(text)} characters (limit about {CHAR_LIMIT})"
-          + ("  TOO LONG" if len(text) > CHAR_LIMIT else ""))
+    html_path.write_text(render(top, args.trains, subtitle, args.banner), encoding="utf-8")
+    (args.out / f"train_{monday}.txt").write_text("\n\n-----\n\n".join(posts) + "\n", encoding="utf-8")
+    for i, text in enumerate(posts, 1):
+        label = f"Post {i} of {len(posts)}: " if len(posts) > 1 else ""
+        print(f"\n{text}\n\n{label}{len(text)} characters (limit about {CHAR_LIMIT})"
+              + ("  TOO LONG" if len(text) > CHAR_LIMIT else ""))
     print(html_path)
     return 0
 

@@ -122,9 +122,13 @@ python reports/train_list.py --type push --swap "Name A" "Name B" --exclude "Nam
 node reports/render.js reports/out/train_<monday>.html reports/out/train_<monday>.png
 ```
 
-Ranks active members by VS points for the last full week (or `--week-start`).
-Ranks 1-7 conduct Mon-Sun and ranks 8-14 ride VIP. Prints the ranking, the gap
-at the cut, near-ties, excused or part-week members and anyone skipped because
-they left, then writes the RI5E graphic and the Merv announcement with its
-character count. Merv's words are recorded in `reports/merv_words.txt` and a
-used word is refused.
+Ranks active members by VS points for the week that just closed (or
+`--week-start`). There are two trains a day, at +0 and +8 server time, so the
+top 28 make the list: ranks 1-14 conduct in order (#1 Monday's first train, #2
+Monday's second, #3 Tuesday's first...) and ranks 15-28 ride VIP in the same
+order. `--trains 1` goes back to one train a day (ranks 1-7 conduct, 8-14 VIP).
+Prints the ranking, the gap at the cut, near-ties, excused or part-week members
+and anyone skipped because they left, then writes the RI5E graphic and the Merv
+announcement with its character count. The announcement is split into two
+posts when it will not fit in one. Merv's words are recorded in
+`reports/merv_words.txt` and a used word is refused.
