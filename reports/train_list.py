@@ -86,17 +86,24 @@ def merv_word(week: str, word: str | None) -> str:
 def announcement(top: list[dict], trains: int, gag: str, word: str, example: str | None) -> list[str]:
     """The in-game message, split into two posts when it would not fit in one."""
     n = 7 * trains
-    pair = lambda k: f"{top[k]['name']} / {top[n + k]['name']}"
-    head = ["RI5E TRAIN TIME", f"Merv here. {gag}", ""]
-    if trains == 1:
-        head.append("Conductor / VIP")
-    else:
-        head.append(f"Conductor / VIP. 1st train {TRAIN_TIMES[0]}, 2nd {TRAIN_TIMES[1]} server time")
-    head += [f"{DAYS[d]}: " + ", ".join(pair(d * trains + t) for t in range(trains)) for d in range(7)]
+
+    def roster(sep: str) -> list[str]:
+        title = "Conductor / VIP" if trains == 1 else \
+            f"Conductor / VIP. 1st train {TRAIN_TIMES[0]}, 2nd {TRAIN_TIMES[1]} server time"
+        return ["RI5E TRAIN TIME", f"Merv here. {gag}", "", title] + [
+            f"{DAYS[d]}: " + ", ".join(f"{top[k]['name']}{sep}{top[n + k]['name']}"
+                                       for k in range(d * trains, (d + 1) * trains))
+            for d in range(7)]
+
     tail = [f"Merv's word: {word}", "",
             f"Post {word} in the alliance chat." + (f' "{example}"' if example else "")]
+    head = roster(" / ")
     one = "\n".join(head + [""] + tail)
-    return [one] if len(one) <= CHAR_LIMIT else ["\n".join(head), "\n".join(tail)]
+    if len(one) <= CHAR_LIMIT:
+        return [one]
+    if len("\n".join(head)) > CHAR_LIMIT:   # long names: drop the spaces around the slashes
+        head = roster("/")
+    return ["\n".join(head), "\n".join(tail)]
 
 
 def render(top: list[dict], trains: int, subtitle: str, banner: str | None) -> str:
