@@ -118,10 +118,12 @@ def render(top: list[dict], trains: int, subtitle: str, banner: str | None) -> s
     n = 7 * trains
 
     def train(k: int) -> str:
+        """One train as a single ticket: its conductor, an arrow, and the VIP that conductor picks."""
         time = f'<span class="tm">{TRAIN_TIMES[k % trains]}</span>' if trains > 1 else ""
         return (f'<div class="train">{time}'
-                f'<div class="seat c"><span class="n">#{k + 1} ★</span><span class="nm">{e(top[k]["name"])}</span></div>'
-                f'<div class="seat v"><span class="n">#{n + k + 1}</span><span class="nm">{e(top[n + k]["name"])}</span></div></div>')
+                f'<div class="seat c"><span class="lb">CONDUCTOR</span><span class="nm">{e(top[k]["name"])}</span></div>'
+                f'<div class="arrow">PICKS</div>'
+                f'<div class="seat v"><span class="lb">VIP</span><span class="nm">{e(top[n + k]["name"])}</span></div></div>')
 
     cards = "".join(
         f'<div class="card"><div class="day">{DAYS[d].upper()}</div><div class="trains">'
@@ -129,8 +131,8 @@ def render(top: list[dict], trains: int, subtitle: str, banner: str | None) -> s
         for d in range(7))
     times = (f'<div class="times">1st train <b>{TRAIN_TIMES[0]}</b> server time  •  '
              f'2nd train <b>{TRAIN_TIMES[1]}</b> server time</div>') if trains > 1 else ""
-    # column widths: day badge, train time, conductor (the VIP takes the rest)
-    dw, tw, cw = (240, 0, 414) if trains == 1 else (204, 84, 350)
+    # day badge column, train time column, name size
+    dw, tw, fs = (230, 0, 40) if trains == 1 else (166, 70, 34)
     banner_html = f'<div class="banner">{e(banner)}</div>' if banner else ""
     return f"""<!doctype html><html lang="en"><head><meta charset="utf-8"><title>RI5E Train Schedule</title>
 <style>
@@ -158,23 +160,26 @@ h1 {{ font-size:62px; margin:0; letter-spacing:.02em; line-height:1.1; }}
 .banner {{ margin-top:22px; width:100%; text-align:center; background:linear-gradient(90deg,#ffcf6b,#ffa62b); color:var(--ink);
   border-radius:14px; padding:14px 20px; font-size:28px; }}
 .times {{ margin-top:16px; font-size:25px; color:var(--gold2); font-weight:400; white-space:pre; }} .times b {{ color:#fff; }}
-.cols {{ width:100%; display:grid; grid-template-columns:{24 + dw + tw}px {cw}px 1fr; margin:24px 0 10px; font-size:26px; }}
-.cols .c {{ grid-column:2; color:var(--gold); }} .cols .v {{ color:var(--blue); padding-left:22px; }}
+.how {{ width:100%; margin:22px 0 14px; text-align:center; font-size:27px; }}
+.how b {{ color:var(--gold); }} .how i {{ font-style:normal; color:var(--blue); }}
 .cards {{ width:100%; display:flex; flex-direction:column; gap:16px; }}
-.card {{ min-height:124px; display:grid; grid-template-columns:{dw}px 1fr; align-items:center;
+.card {{ display:grid; grid-template-columns:{dw}px 1fr; align-items:center;
   background:rgba(12,12,34,.82); border:2px solid rgba(255,180,60,.45); border-left:12px solid var(--gold);
-  border-radius:8px 26px 26px 8px; padding:{14 if trains > 1 else 0}px 24px {14 if trains > 1 else 0}px 0; }}
-.trains {{ display:flex; flex-direction:column; gap:10px; min-width:0; }}
-.train {{ display:grid; grid-template-columns:{f"{tw}px " if tw else ""}{cw}px 1fr; align-items:center; }}
-.train + .train {{ border-top:1px solid rgba(255,180,60,.28); padding-top:10px; }}
+  border-radius:8px 26px 26px 8px; padding:14px 16px 14px 0; }}
+.trains {{ display:flex; flex-direction:column; gap:12px; min-width:0; }}
+.train {{ display:grid; grid-template-columns:{f"{tw}px " if tw else ""}minmax(0,1fr) 104px minmax(0,1fr); align-items:center;
+  background:rgba(255,255,255,.05); border:1px solid rgba(255,180,60,.35); border-radius:16px; padding:8px 8px 8px 16px; }}
 .tm {{ font-size:30px; color:var(--gold2); }}
-.day {{ margin-left:18px; width:{dw - 60}px; height:86px; background:var(--gold); color:var(--ink); font-size:{50 if trains == 1 else 40}px;
-  display:flex; align-items:center; justify-content:center; padding-right:14px;
+.day {{ margin-left:16px; width:{dw - 40}px; height:80px; background:var(--gold); color:var(--ink); font-size:{50 if trains == 1 else 38}px;
+  display:flex; align-items:center; justify-content:center; padding-right:12px;
   clip-path:polygon(0 0,88% 0,100% 100%,0 100%); }}
-.seat {{ display:flex; flex-direction:column; gap:4px; min-width:0; height:84px; justify-content:center; }}
-.seat.v {{ border-left:2px solid rgba(255,180,60,.7); padding-left:22px; }}
-.n {{ font-size:24px; }} .c .n {{ color:var(--gold); }} .v .n {{ color:var(--blue); }}
-.nm {{ font-size:42px; line-height:1.2; white-space:nowrap; display:block; overflow:hidden; padding-right:8px; }}
+.seat {{ display:flex; flex-direction:column; gap:2px; min-width:0; justify-content:center; }}
+.seat.v {{ background:rgba(127,203,255,.16); border:2px solid var(--blue); border-radius:12px; padding:6px 6px 6px 14px; }}
+.lb {{ font-size:17px; letter-spacing:.12em; }} .c .lb {{ color:var(--gold); }} .v .lb {{ color:var(--blue); }}
+.nm {{ font-size:{fs}px; line-height:1.25; white-space:nowrap; display:block; overflow:hidden; }}
+.arrow {{ margin:0 10px; height:44px; background:var(--gold); color:var(--ink); font-size:16px; letter-spacing:.06em;
+  display:flex; align-items:center; padding-left:12px;
+  clip-path:polygon(0 22%,72% 22%,72% 0,100% 50%,72% 100%,72% 78%,0 78%); }}
 footer {{ margin-top:52px; text-align:center; color:var(--ink); font-size:27px; }}
 footer span {{ display:block; font-weight:400; font-size:22px; margin-top:4px; }}
 </style></head><body>
@@ -187,13 +192,13 @@ footer span {{ display:block; font-weight:400; font-size:22px; margin-top:4px; }
   <div class="pill">{e(subtitle)}</div>
   {times}
   {banner_html}
-  <div class="cols"><span class="c">CONDUCTOR</span><span class="v">VIP</span></div>
+  <div class="how"><b>Conductors:</b> your VIP is the <i>blue name</i> on your own row</div>
   <div class="cards">{cards}</div>
   <footer>Shield up, rise together, and don't be a Merv.<span>- Cozmos</span></footer>
 </div>
 <script>
 for (const el of document.querySelectorAll('.nm')) {{
-  let size = 42;
+  let size = {fs};
   while (el.scrollWidth > el.clientWidth && size > 20) el.style.fontSize = --size + 'px';
 }}
 </script></body></html>"""
